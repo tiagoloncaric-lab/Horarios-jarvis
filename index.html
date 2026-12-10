@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HitGo / J.A.R.V.I.S. — Control de Turnos Multi-Usuario</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            jarvis: {
+              bg: '#060B14',
+              panel: '#0D1525',
+              card: '#121D33',
+              border: '#1E2E4D',
+              cyan: '#00E5FF',
+              blue: '#2979FF',
+              emerald: '#00E676',
+              amber: '#FFAB00',
+              rose: '#FF5252',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #060B14;
+      color: #E2E8F0;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(0, 229, 255, 0.07) 0%, transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(41, 121, 255, 0.08) 0%, transparent 45%);
+      min-height: 100vh;
+    }
+    .glass-panel {
+      background: rgba(13, 21, 37, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(30, 46, 77, 0.9);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 25px rgba(0, 229, 255, 0.18);
+    }
+    .glow-emerald {
+      box-shadow: 0 0 30px rgba(0, 230, 118, 0.25);
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .pulse-dot::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      background-color: #00E676;
+      animation: pulseRing 1.8s infinite;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #060B14; }
+    ::-webkit-scrollbar-thumb { background: #1E2E4D; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #00E5FF; }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Contenedor principal -->
+  <div id="app" class="min-h-screen flex flex-col">
+
+    <!-- Barra Superior -->
+    <header class="glass-panel sticky top-0 z-30 border-b border-jarvis-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <!-- Marca -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+            <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3.5 2"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold tracking-tight text-white text-base sm:text-lg">HitGo</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">J.A.R.V.I.S. OS</span>
+            </div>
+            <p class="text-[11px] text-slate-400 hidden sm:block">Control de Turnos Multi-Usuario & Liquidación Horaria</p>
+          </div>
+        </div>
+
+        <!-- Estado y Acciones Rápidas -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div id="headerClock" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-jarvis-card border border-jarvis-border font-mono text-xs text-cyan-300">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+            <span id="liveSystemClock">--:--:--</span>
+          </div>
+
+          <button id="btnAdminAccess" onclick="openAdminGate()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-jarvis-card hover:bg-slate-800 border border-jarvis-border text-xs sm:text-sm font-semibold text-slate-200 transition">
+            <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+            </svg>
+            <span id="adminBtnLabel">Panel Admin</span>
+          </button>
+
+          <button id="btnSwitchUser" onclick="switchToSelector()" class="hidden flex items-center gap-2 px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-xs sm:text-sm font-semibold text-cyan-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+            </svg>
+            <span>Cambiar Usuario</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- VISTA 1: SELECTOR DE USUARIO / PANTALLA DE ACCESO -->
+    <main id="viewSelector" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div class="text-center max-w-2xl mx-auto mb-10">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 text-xs font-medium mb-4">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Sistema Multi-Usuario Activo • Almacenamiento Instantáneo
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-3">
+          Selecciona tu perfil para fichar
+        </h1>
+        <p class="text-slate-400 text-sm sm:text-base">
+          Elige tu tarjeta de operador para iniciar o detener tu turno en tiempo real, o ingresa al <strong class="text-cyan-300">Panel de Administración</strong> para gestionar el equipo.
+        </p>
+      </div>
+
+      <!-- Grid de Usuarios -->
+      <div id="userCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
+        <!-- Renderizado dinámicamente -->
+      </div>
+
+      <!-- Barra de Acceso Rápido para Pruebas / Admin -->
+      <div class="glass-panel rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-3xl mx-auto">
+        <div class="flex items-center gap-3 text-center sm:text-left">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Acceso Rápido de Administración</h3>
+            <p class="text-xs text-slate-400">PIN por defecto: <span class="font-mono text-amber-300 font-bold" id="hintAdminPin">1234</span> • Crea empleados, ajusta tarifas y audita horas.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto justify-center">
+          <button onclick="quickEnterAdmin()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 transition">
+            Entrar como Admin (Prueba)
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- VISTA 2: PANEL DEL OPERADOR (DASHBOARD DE USUARIO ACTIVO) -->
+    <main id="viewWorker" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <!-- Encabezado del perfil activo -->
+      <div class="glass-panel rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div id="workerAvatar" class="w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-extrabold text-slate-950 shadow-lg shrink-0">
+            OP
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="workerName" class="text-xl sm:text-2xl font-extrabold text-white">Nombre Operador</h2>
+              <span id="workerRoleBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Rol</span>
+            </div>
+            <p class="text-sm text-slate-400 mt-1">
+              Tarifa asignada: <span id="workerHourlyRate" class="font-mono font-bold text-emerald-400">$0 / h</span>
+              <span class="mx-2 text-slate-600">•</span>
+              Estado: <span id="workerStatusText" class="font-semibold text-slate-300">Fuera de turno</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <button onclick="openManualShiftModal()" class="flex-1 md:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-jarvis-card hover:bg-slate-800 border border-jarvis-border text-xs sm:text-sm font-semibold text-cyan-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+            </svg>
+            Carga Manual de Turno
+          </button>
+          <button onclick="exportCSV('current')" class="flex-1 md:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-jarvis-card hover:bg-slate-800 border border-jarvis-border text-xs sm:text-sm font-semibold text-slate-200 transition">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+            </svg>
+            Exportar CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Zona Principal: Cronómetro en Vivo + KPIs -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Tarjeta del Cronómetro Gigante -->
+        <div id="timerCard" class="lg:col-span-7 glass-panel rounded-3xl p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden transition-all duration-300">
+          <div class="flex items-center justify-between gap-2 mb-6">
+            <div class="flex items-center gap-2.5">
+              <span id="timerPulseIndicator" class="relative w-3 h-3 rounded-full bg-slate-500"></span>
+              <span id="timerBadgeLabel" class="text-xs font-bold uppercase tracking-wider text-slate-400">Listo para iniciar turno</span>
+            </div>
+            <span id="timerStartTimeLabel" class="text-xs font-mono text-slate-400">Inicio: --:--</span>
+          </div>
+
+          <!-- Display Digital -->
+          <div class="my-4 text-center">
+            <div id="liveTimerDisplay" class="font-mono text-5xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-white tabular-nums">
+              00:00:00
+            </div>
+            <div class="mt-3 inline-flex items-center gap-2 px-4 py-1.5 rounded-2xl bg-slate-900/80 border border-jarvis-border">
+              <span class="text-xs text-slate-400">Ganancia estimada en vivo:</span>
+              <span id="liveEarningsDisplay" class="font-mono text-base sm:text-lg font-extrabold text-emerald-400">$0,00</span>
+            </div>
+          </div>
+
+          <!-- Nota opcional del turno activo -->
+          <div class="mt-4 mb-6">
+            <input type="text" id="activeShiftNote" placeholder="Nota o tarea del turno actual (opcional)..."
+              oninput="updateActiveShiftNote(this.value)"
+              class="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-jarvis-border text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition" />
+          </div>
+
+          <!-- Botón Gigante Iniciar / Finalizar -->
+          <div>
+            <button id="btnToggleShift" onclick="toggleActiveShift()"
+              class="w-full py-4 sm:py-5 rounded-2xl font-extrabold text-base sm:text-lg tracking-wide uppercase transition-all transform active:scale-[0.99] flex items-center justify-center gap-3 shadow-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950">
+              <svg id="btnToggleIcon" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span id="btnToggleText">INICIAR TURNO</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Resumen de Acumulados (Hoy / Semana / Mes) -->
+        <div class="lg:col-span-5 flex flex-col gap-4 justify-between">
+          <!-- Hoy -->
+          <div class="glass-panel rounded-2xl p-5 border-l-4 border-l-cyan-400">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-bold uppercase tracking-wider text-cyan-300">Acumulado Hoy</span>
+              <span id="kpiTodayCount" class="text-xs text-slate-400">0 turnos</span>
+            </div>
+            <div class="flex items-baseline justify-between mt-2">
+              <div id="kpiTodayMoney" class="text-2xl sm:text-3xl font-extrabold text-white font-mono">$0</div>
+              <div id="kpiTodayHours" class="text-sm font-mono font-semibold text-cyan-300">0.00 hs</div>
+            </div>
+          </div>
+
+          <!-- Esta Semana -->
+          <div class="glass-panel rounded-2xl p-5 border-l-4 border-l-blue-500">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-300">Esta Semana</span>
+              <span id="kpiWeekCount" class="text-xs text-slate-400">0 turnos</span>
+            </div>
+            <div class="flex items-baseline justify-between mt-2">
+              <div id="kpiWeekMoney" class="text-2xl sm:text-3xl font-extrabold text-white font-mono">$0</div>
+              <div id="kpiWeekHours" class="text-sm font-mono font-semibold text-blue-300">0.00 hs</div>
+            </div>
+          </div>
+
+          <!-- Este Mes -->
+          <div class="glass-panel rounded-2xl p-5 border-l-4 border-l-emerald-400">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Este Mes</span>
+              <span id="kpiMonthCount" class="text-xs text-slate-400">0 turnos</span>
+            </div>
+            <div class="flex items-baseline justify-between mt-2">
+              <div id="kpiMonthMoney" class="text-2xl sm:text-3xl font-extrabold text-white font-mono">$0</div>
+              <div id="kpiMonthHours" class="text-sm font-mono font-semibold text-emerald-300">0.00 hs</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historial de Turnos del Usuario -->
+      <div class="glass-panel rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+          <div>
+            <h3 class="text-lg font-bold text-white">Historial de Turnos Registrados</h3>
+            <p class="text-xs text-slate-400">Filtra por período o edita tus registros individuales</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="workerPeriodFilter" onchange="renderWorkerDashboard()" class="px-3 py-2 rounded-xl bg-jarvis-card border border-jarvis-border text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+              <option value="all">Todos los períodos</option>
+              <option value="today">Hoy</option>
+              <option value="week">Esta Semana</option>
+              <option value="month">Este Mes</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="workerShiftsContainer" class="space-y-3">
+          <!-- Renderizado dinámicamente -->
+        </div>
+      </div>
+    </main>
+
+    <!-- VISTA 3: PANEL DE ADMINISTRACIÓN GLOBAL -->
+    <main id="viewAdmin" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <!-- Encabezado Admin -->
+      <div class="glass-panel rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-cyan-500/30">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">MODO ADMINISTRADOR</span>
+            <span class="text-xs text-slate-400">Control Total del Equipo</span>
+          </div>
+          <h2 class="text-2xl font-extrabold text-white mt-1">Centro de Comando & Liquidación</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="openUserFormModal()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path>
+            </svg>
+            Nuevo Usuario
+          </button>
+          <button onclick="openManualShiftModal(true)" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-jarvis-card hover:bg-slate-800 border border-jarvis-border text-xs sm:text-sm font-semibold text-cyan-300 transition">
+            + Cargar Turno
+          </button>
+          <button onclick="exportCSV('all')" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-jarvis-card hover:bg-slate-800 border border-jarvis-border text-xs sm:text-sm font-semibold text-emerald-400 transition">
+            CSV Equipo
+          </button>
+          <button onclick="openSettingsBackupModal()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-jarvis-card hover:bg-slate-800 border border-jarvis-border text-xs sm:text-sm font-semibold text-slate-200 transition">
+            Ajustes & Respaldo
+          </button>
+        </div>
+      </div>
+
+      <!-- KPIs Globales del Equipo -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-panel rounded-2xl p-5">
+          <span class="text-xs font-bold uppercase text-slate-400">Turnos Activos Ahora</span>
+          <div class="flex items-baseline justify-between mt-2">
+            <span id="adminActiveNow" class="text-3xl font-extrabold text-emerald-400 font-mono">0</span>
+            <span class="text-xs text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded-full">En vivo</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-2xl p-5">
+          <span class="text-xs font-bold uppercase text-slate-400">Total Hoy (Equipo)</span>
+          <div class="flex items-baseline justify-between mt-2">
+            <span id="adminTodayMoney" class="text-2xl font-extrabold text-white font-mono">$0</span>
+            <span id="adminTodayHours" class="text-xs font-mono text-cyan-300">0.0 hs</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-2xl p-5">
+          <span class="text-xs font-bold uppercase text-slate-400">Total Esta Semana</span>
+          <div class="flex items-baseline justify-between mt-2">
+            <span id="adminWeekMoney" class="text-2xl font-extrabold text-white font-mono">$0</span>
+            <span id="adminWeekHours" class="text-xs font-mono text-blue-300">0.0 hs</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-2xl p-5">
+          <span class="text-xs font-bold uppercase text-slate-400">Total Este Mes</span>
+          <div class="flex items-baseline justify-between mt-2">
+            <span id="adminMonthMoney" class="text-2xl font-extrabold text-white font-mono">$0</span>
+            <span id="adminMonthHours" class="text-xs font-mono text-emerald-300">0.0 hs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gestión de Usuarios / Empleados -->
+      <div class="glass-panel rounded-2xl p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-lg font-bold text-white">Equipo & Tarifas por Hora</h3>
+            <p class="text-xs text-slate-400">Administra los perfiles, valores por hora y PINs opcionales</p>
+          </div>
+          <span id="adminUsersCount" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-jarvis-card border border-jarvis-border text-cyan-300">0 usuarios</span>
+        </div>
+
+        <div id="adminUsersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Renderizado dinámicamente -->
+        </div>
+      </div>
+
+      <!-- Auditoría Global de Turnos -->
+      <div class="glass-panel rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+          <div>
+            <h3 class="text-lg font-bold text-white">Auditoría General de Turnos</h3>
+            <p class="text-xs text-slate-400">Visualiza, filtra, edita o elimina turnos de cualquier integrante</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="adminUserFilter" onchange="renderAdminDashboard()" class="px-3 py-2 rounded-xl bg-jarvis-card border border-jarvis-border text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+              <option value="all">Todos los usuarios</option>
+            </select>
+            <select id="adminPeriodFilter" onchange="renderAdminDashboard()" class="px-3 py-2 rounded-xl bg-jarvis-card border border-jarvis-border text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+              <option value="all">Todos los períodos</option>
+              <option value="today">Hoy</option>
+              <option value="week">Esta Semana</option>
+              <option value="month">Este Mes</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Resumen filtrado -->
+        <div id="adminFilteredSummary" class="mb-4 p-3.5 rounded-xl bg-slate-900/80 border border-jarvis-border flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+          <span class="text-slate-400">Mostrando <strong id="filteredCount" class="text-white">0</strong> turnos</span>
+          <div class="flex items-center gap-4 font-mono">
+            <span class="text-cyan-300">Horas: <strong id="filteredHours">0.00 hs</strong></span>
+            <span class="text-emerald-400">Total a liquidar: <strong id="filteredMoney">$0</strong></span>
+          </div>
+        </div>
+
+        <div id="adminShiftsContainer" class="space-y-3">
+          <!-- Renderizado dinámicamente -->
+        </div>
+      </div>
+    </main>
+
+    <!-- Pie de página -->
+    <footer class="border-t border-jarvis-border py-4 px-6 text-center text-xs text-slate-500">
+      HitGo / J.A.R.V.I.S. Control de Turnos Multi-Usuario • Datos persistentes en navegador local
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALES DEL SISTEMA (PIN, USUARIO, TURNO MANUAL, RESPALDO, CONFIRMAR) -->
+  <!-- ===================================================================== -->
+
+  <!-- Modal 1: Verificación de PIN (Admin o Usuario con PIN) -->
+  <div id="modalPin" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-sm w-full p-6 border border-cyan-500/30 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modalPinTitle" class="text-lg font-bold text-white">Acceso Protegido</h3>
+        <button onclick="closeModal('modalPin')" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+      <p id="modalPinDesc" class="text-xs text-slate-400 mb-4">Ingresa el PIN de 4 dígitos para continuar.</p>
+      <input type="password" id="pinInput" maxlength="6" inputmode="numeric" placeholder="••••"
+        onkeydown="if(event.key==='Enter') submitPinModal()"
+        class="w-full text-center font-mono text-2xl tracking-[0.5em] py-3 rounded-xl bg-slate-900 border border-jarvis-border text-cyan-300 focus:outline-none focus:border-cyan-400 mb-3" />
+      <p id="pinErrorMsg" class="hidden text-xs text-rose-400 text-center mb-3">PIN incorrecto. Intenta nuevamente.</p>
+      <div class="flex gap-2">
+        <button onclick="closeModal('modalPin')" class="flex-1 py-2.5 rounded-xl bg-jarvis-card text-slate-300 text-sm font-semibold hover:bg-slate-800 transition">Cancelar</button>
+        <button onclick="submitPinModal()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-bold hover:bg-cyan-400 transition">Ingresar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Crear / Editar Usuario -->
+  <div id="modalUser" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-6 border border-cyan-500/30 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modalUserTitle" class="text-lg font-bold text-white">Crear Nuevo Usuario</h3>
+        <button onclick="closeModal('modalUser')" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+      <form id="userForm" onsubmit="saveUserForm(event)" class="space-y-4">
+        <input type="hidden" id="editUserId" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre completo *</label>
+          <input type="text" id="userNameInput" required placeholder="Ej. Lucas Fernández"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Rol o Puesto *</label>
+          <input type="text" id="userRoleInput" required placeholder="Ej. Operador Nocturno / Encargado"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Valor por Hora (<span id="formCurrencyLabel">ARS $</span>) *</label>
+            <input type="number" id="userRateInput" required min="0" step="0.01" placeholder="4500"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm font-mono text-emerald-400 focus:outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">PIN Personal (Opcional)</label>
+            <input type="text" id="userPinInput" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="Sin PIN"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm font-mono text-white focus:outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-2">Color Identificador</label>
+          <div id="colorPickerGroup" class="flex flex-wrap gap-2">
+            <!-- Botones de color -->
+          </div>
+          <input type="hidden" id="userColorInput" value="#00E5FF" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('modalUser')" class="flex-1 py-2.5 rounded-xl bg-jarvis-card text-slate-300 text-sm font-semibold hover:bg-slate-800 transition">Cancelar</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 text-sm font-bold hover:from-cyan-400 hover:to-blue-500 transition">Guardar Usuario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: Carga Manual / Edición de Turno -->
+  <div id="modalShift" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-6 border border-cyan-500/30 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modalShiftTitle" class="text-lg font-bold text-white">Carga Manual de Turno</h3>
+        <button onclick="closeModal('modalShift')" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+      <form id="shiftForm" onsubmit="saveManualShift(event)" class="space-y-4">
+        <input type="hidden" id="editShiftId" />
+        <div id="shiftUserSelectWrapper">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Empleado / Usuario *</label>
+          <select id="shiftUserSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm text-white focus:outline-none focus:border-cyan-400">
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Fecha de Inicio del Turno *</label>
+          <input type="date" id="shiftDateInput" required
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Hora Inicio *</label>
+            <input type="time" id="shiftStartInput" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm font-mono text-white focus:outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Hora Fin *</label>
+            <input type="time" id="shiftEndInput" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm font-mono text-white focus:outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+        <p class="text-[11px] text-cyan-300/80">💡 Si la hora fin es menor que la hora inicio (ej. 22:00 a 06:00), el sistema calcula automáticamente el cruce de medianoche (+1 día).</p>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Minutos de Descanso (a descontar)</label>
+          <input type="number" id="shiftBreakInput" min="0" max="480" value="0"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm font-mono text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Nota o Tarea Realizada</label>
+          <input type="text" id="shiftNoteInput" placeholder="Ej. Cobertura guardia nocturna / Cierre de caja"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-jarvis-border text-sm text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('modalShift')" class="flex-1 py-2.5 rounded-xl bg-jarvis-card text-slate-300 text-sm font-semibold hover:bg-slate-800 transition">Cancelar</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-sm font-bold hover:bg-emerald-400 transition">Guardar Turno</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 4: Configuración Global y Respaldo JSON -->
+  <div id="modalSettings" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-lg w-full p-6 border border-cyan-500/30 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Configuración & Respaldo del Sistema</h3>
+        <button onclick="closeModal('modalSettings')" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+
+      <!-- Ajustes de Moneda y PIN Admin -->
+      <div class="space-y-3 p-4 rounded-xl bg-slate-900/80 border border-jarvis-border">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">Parámetros Generales</h4>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Símbolo de Moneda</label>
+            <select id="settingCurrency" class="w-full px-3 py-2 rounded-xl bg-jarvis-card border border-jarvis-border text-sm text-white">
+              <option value="ARS $">ARS $ (Pesos Arg)</option>
+              <option value="USD $">USD $ (Dólares)</option>
+              <option value="EUR €">EUR € (Euros)</option>
+              <option value="MXN $">MXN $ (Pesos Mex)</option>
+              <option value="CLP $">CLP $ (Pesos Chi)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">PIN de Administrador</label>
+            <input type="text" id="settingAdminPin" maxlength="6" inputmode="numeric"
+              class="w-full px-3 py-2 rounded-xl bg-jarvis-card border border-jarvis-border text-sm font-mono text-amber-300" />
+          </div>
+        </div>
+        <button onclick="saveSystemSettings()" class="w-full py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 text-xs font-bold transition">
+          Actualizar Configuración
+        </button>
+      </div>
+
+      <!-- Respaldo y Restauración JSON -->
+      <div class="space-y-3 p-4 rounded-xl bg-slate-900/80 border border-jarvis-border">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Respaldo y Migración de Datos (JSON)</h4>
+        <p class="text-xs text-slate-400">Descarga una copia completa de todos los usuarios, tarifas y turnos para transferirlos a otra PC o celular.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button onclick="downloadBackupJSON()" class="py-2.5 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition">
+            ⬇ Descargar Respaldo JSON
+          </button>
+          <label class="cursor-pointer py-2.5 px-3 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-500/40 text-blue-300 text-xs font-bold text-center transition">
+            ⬆ Restaurar desde JSON
+            <input type="file" id="restoreJsonInput" accept=".json" onchange="restoreBackupJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Zona de Reinicio Demo -->
+      <div class="p-4 rounded-xl bg-rose-950/20 border border-rose-500/30 flex items-center justify-between gap-3">
+        <div>
+          <h4 class="text-xs font-bold text-rose-300">Restablecer Datos de Fábrica</h4>
+          <p class="text-[11px] text-slate-400">Vuelve a cargar los usuarios y turnos de ejemplo iniciales.</p>
+        </div>
+        <button onclick="confirmResetDemoData()" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-bold shrink-0 transition">
+          Reiniciar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Confirmación Personalizada (Reemplazo seguro de confirm()) -->
+  <div id="modalConfirm" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-sm w-full p-6 border border-rose-500/30 shadow-2xl">
+      <h3 id="confirmTitle" class="text-lg font-bold text-white mb-2">Confirmar acción</h3>
+      <p id="confirmMessage" class="text-xs text-slate-300 mb-5">¿Estás seguro de continuar?</p>
+      <div class="flex gap-2">
+        <button onclick="closeModal('modalConfirm')" class="flex-1 py-2.5 rounded-xl bg-jarvis-card text-slate-300 text-sm font-semibold hover:bg-slate-800 transition">Cancelar</button>
+        <button id="confirmOkBtn" class="flex-1 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-bold hover:bg-rose-400 transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de Notificaciones -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // HITGO / J.A.R.V.I.S. CONTROL DE TURNOS MULTI-USUARIO
+    // Arquitectura de Estado y Persistencia en LocalStorage
+    // =========================================================================
+
+    const STORAGE_KEY = 'hitgo_jarvis_timetracker_v1';
+
+    const AVATAR_COLORS = [
+      '#00E5FF', // Cian eléctrico
+      '#00E676', // Esmeralda
+      '#2979FF', // Azul J.A.R.V.I.S.
+      '#FFAB00', // Ámbar
+      '#FF5252', // Coral
+      '#D500F9', // Púrpura neón
+      '#1DE9B6', // Turquesa
+      '#FF6D00'  // Naranja
+    ];
+
+    // Estado por defecto con datos de demostración listos para usar
+    function getDefaultState() {
+      const now = Date.now();
+      const oneHour = 3600 * 1000;
+      const oneDay = 24 * oneHour;
+
+      return {
+        settings: {
+          currency: 'ARS $',
+          adminPin: '1234'
+        },
+        users: [
+          {
+            id: 'usr_admin_01',
+            name: 'Martín Álvarez',
+            role: 'Encargado / Coordinador',
+            hourlyRate: 6500,
+            pin: '',
+            color: '#00E5FF'
+          },
+          {
+            id: 'usr_op_01',
+            name: 'Sofía Pereyra',
+            role: 'Operadora Turno Mañana',
+            hourlyRate: 4800,
+            pin: '',
+            color: '#00E676'
+          },
+          {
+            id: 'usr_op_02',
+            name: 'Nicolás Gómez',
+            role: 'Operador Turno Tarde/Noche',
+            hourlyRate: 5200,
+            pin: '',
+            color: '#FFAB00'
+          }
+        ],
+        // Turnos activos indexados por userId: { [userId]: { startTime: timestamp, note: string } }
+        activeShifts: {},
+        // Historial de turnos completados
+        shifts: [
+          {
+            id: 'sh_demo_1',
+            userId: 'usr_op_01',
+            startTime: now - (oneDay * 1) - (6 * oneHour),
+            endTime: now - (oneDay * 1),
+            breakMinutes: 0,
+            hourlyRateSnapshot: 4800,
+            note: 'Apertura de sistema y atención general',
+            manual: false
+          },
+          {
+            id: 'sh_demo_2',
+            userId: 'usr_op_02',
+            startTime: now - (oneDay * 2) - (8 * oneHour),
+            endTime: now - (oneDay * 2),
+            breakMinutes: 30,
+            hourlyRateSnapshot: 5200,
+            note: 'Guardia vespertina y cierre operativo',
+            manual: false
+          },
+          {
+            id: 'sh_demo_3',
+            userId: 'usr_admin_01',
+            startTime: now - (4 * oneHour),
+            endTime: now - (1 * oneHour),
+            breakMinutes: 0,
+            hourlyRateSnapshot: 6500,
+            note: 'Auditoría semanal y control de stock',
+            manual: true
+          }
+        ]
+      };
+    }
+
+    let appState = loadState();
+    let currentView = 'selector'; // 'selector' | 'worker' | 'admin'
+    let activeUserId = null;
+    let isAdminAuthenticated = false;
+    let pendingPinAction = null;
+    let liveTickInterval = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const initial = getDefaultState();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+          return initial;
+        }
+        const parsed = JSON.parse(raw);
+        if (!parsed.users || !Array.isArray(parsed.users)) return getDefaultState();
+        if (!parsed.settings) parsed.settings = { currency: 'ARS $', adminPin: '1234' };
+        if (!parsed.activeShifts) parsed.activeShifts = {};
+        if (!parsed.shifts) parsed.shifts = [];
+        return parsed;
+      } catch (err) {
+        console.error('Error leyendo localStorage:', err);
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (err) {
+        showToast('Error al guardar en almacenamiento local', 'error');
+      }
+    }
+
+    // =========================================================================
+    // UTILIDADES DE FORMATO Y FECHAS
+    // =========================================================================
+
+    function formatMoney(amount) {
+      const symbol = appState.settings.currency || 'ARS $';
+      const num = Number(amount) || 0;
+      return `${symbol} ${num.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+    }
+
+    function formatDurationHMS(ms) {
+      const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      return [hours, minutes, seconds].map(v => String(v).padStart(2, '0')).join(':');
+    }
+
+    function formatHoursDecimal(ms) {
+      const hours = Math.max(0, ms / (1000 * 3600));
+      return `${hours.toFixed(2)} hs`;
+    }
+
+    function getShiftNetDurationMs(shift) {
+      const raw = Math.max(0, shift.endTime - shift.startTime);
+      const breakMs = (Number(shift.breakMinutes) || 0) * 60 * 1000;
+      return Math.max(0, raw - breakMs);
+    }
+
+    function getShiftEarnings(shift) {
+      const hours = getShiftNetDurationMs(shift) / (1000 * 3600);
+      return hours * (Number(shift.hourlyRateSnapshot) || 0);
+    }
+
+    function getInitials(name) {
+      return (name || 'US')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(w => w[0].toUpperCase())
+        .join('');
+    }
+
+    function isSameDay(ts1, ts2) {
+      const d1 = new Date(ts1);
+      const d2 = new Date(ts2);
+      return d1.getFullYear() === d2.getFullYear() &&
+             d1.getMonth() === d2.getMonth() &&
+             d1.getDate() === d2.getDate();
+    }
+
+    function isThisWeek(ts) {
+      const now = new Date();
+      const dayOfWeek = now.getDay(); // 0 = Domingo
+      const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
+      return ts >= monday.getTime();
+    }
+
+    function isThisMonth(ts) {
+      const now = new Date();
+      const d = new Date(ts);
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    }
+
+    function filterShiftsByPeriod(shifts, period) {
+      const now = Date.now();
+      if (period === 'today') return shifts.filter(s => isSameDay(s.startTime, now));
+      if (period === 'week') return shifts.filter(s => isThisWeek(s.startTime));
+      if (period === 'month') return shifts.filter(s => isThisMonth(s.startTime));
+      return shifts;
+    }
+
+    function formatDateTimeShort(ts) {
+      const d = new Date(ts);
+      return d.toLocaleString('es-AR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function formatTimeOnly(ts) {
+      const d = new Date(ts);
+      return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN ENTRE VISTAS
+    // =========================================================================
+
+    function switchToSelector() {
+      currentView = 'selector';
+      activeUserId = null;
+      document.getElementById('viewSelector').classList.remove('hidden');
+      document.getElementById('viewWorker').classList.add('hidden');
+      document.getElementById('viewAdmin').classList.add('hidden');
+      document.getElementById('btnSwitchUser').classList.add('hidden');
+      renderSelectorView();
+    }
+
+    function selectUserProfile(userId) {
+      const user = appState.users.find(u => u.id === userId);
+      if (!user) return;
+
+      if (user.pin && user.pin.trim().length > 0) {
+        openPinModal(
+          `Acceso de ${user.name}`,
+          'Este perfil tiene un PIN personal configurado.',
+          (enteredPin) => {
+            if (enteredPin === user.pin.trim()) {
+              enterWorkerView(userId);
+              return true;
+            }
+            return false;
+          }
+        );
+      } else {
+        enterWorkerView(userId);
+      }
+    }
+
+    function enterWorkerView(userId) {
+      activeUserId = userId;
+      currentView = 'worker';
+      document.getElementById('viewSelector').classList.add('hidden');
+      document.getElementById('viewAdmin').classList.add('hidden');
+      document.getElementById('viewWorker').classList.remove('hidden');
+      document.getElementById('btnSwitchUser').classList.remove('hidden');
+      renderWorkerDashboard();
+    }
+
+    function openAdminGate() {
+      if (isAdminAuthenticated && currentView !== 'admin') {
+        enterAdminView();
+        return;
+      }
+      openPinModal(
+        'Panel de Administración',
+        `Ingresa el PIN de administrador (por defecto: ${appState.settings.adminPin}).`,
+        (enteredPin) => {
+          if (enteredPin === appState.settings.adminPin) {
+            isAdminAuthenticated = true;
+            enterAdminView();
+            return true;
+          }
+          return false;
+        }
+      );
+    }
+
+    function quickEnterAdmin() {
+      isAdminAuthenticated = true;
+      enterAdminView();
+      showToast('Sesión de Administrador iniciada', 'success');
+    }
+
+    function enterAdminView() {
+      currentView = 'admin';
+      activeUserId = null;
+      document.getElementById('viewSelector').classList.add('hidden');
+      document.getElementById('viewWorker').classList.add('hidden');
+      document.getElementById('viewAdmin').classList.remove('hidden');
+      document.getElementById('btnSwitchUser').classList.remove('hidden');
+      renderAdminDashboard();
+    }
+
+    // =========================================================================
+    // RENDERIZADO: VISTA SELECTOR DE USUARIO
+    // =========================================================================
+
+    function renderSelectorView() {
+      document.getElementById('hintAdminPin').textContent = appState.settings.adminPin;
+      const grid = document.getElementById('userCardsGrid');
+      grid.innerHTML = '';
+
+      if (appState.users.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full glass-panel rounded-2xl p-8 text-center">
+            <p class="text-slate-300 font-semibold mb-2">No hay usuarios creados todavía</p>
+            <p class="text-xs text-slate-400 mb-4">Ingresa al Panel de Administración para crear el primer integrante del equipo.</p>
+            <button onclick="quickEnterAdmin()" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Ir a Administración</button>
+          </div>
+        `;
+        return;
+      }
+
+      appState.users.forEach(user => {
+        const activeShift = appState.activeShifts[user.id];
+        const isActive = Boolean(activeShift);
+        const userShifts = appState.shifts.filter(s => s.userId === user.id);
+        const todayShifts = filterShiftsByPeriod(userShifts, 'today');
+        const todayMs = todayShifts.reduce((acc, s) => acc + getShiftNetDurationMs(s), 0);
+
+        const card = document.createElement('div');
+        card.onclick = () => selectUserProfile(user.id);
+        card.className = `cursor-pointer glass-panel rounded-2xl p-5 transition-all duration-200 hover:-translate-y-1 hover:border-cyan-400/60 relative overflow-hidden group ${isActive ? 'ring-2 ring-emerald-400/70 glow-emerald' : ''}`;
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3 mb-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-slate-950 text-lg shadow-md shrink-0" style="background-color: ${user.color || '#00E5FF'}">
+                ${getInitials(user.name)}
+              </div>
+              <div>
+                <h3 class="font-bold text-white text-base group-hover:text-cyan-300 transition flex items-center gap-1.5">
+                  ${escapeHtml(user.name)}
+                  ${user.pin ? '<span title="Protegido con PIN" class="text-amber-400 text-xs">🔒</span>' : ''}
+                </h3>
+                <p class="text-xs text-slate-400">${escapeHtml(user.role)}</p>
+              </div>
+            </div>
+            ${isActive
+              ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> EN TURNO
+                 </span>`
+              : `<span class="px-2.5 py-1 rounded-full bg-slate-800/90 text-slate-400 text-[11px] font-medium">Inactivo</span>`
+            }
+          </div>
+
+          <div class="pt-3 border-t border-jarvis-border/80 flex items-center justify-between text-xs">
+            <div>
+              <span class="text-slate-500 block">Valor Hora</span>
+              <span class="font-mono font-bold text-emerald-400">${formatMoney(user.hourlyRate)}/h</span>
+            </div>
+            <div class="text-right">
+              <span class="text-slate-500 block">${isActive ? 'Tiempo en curso' : 'Horas hoy'}</span>
+              <span class="font-mono font-bold ${isActive ? 'text-emerald-300 selector-live-timer' : 'text-slate-200'}" data-user-id="${user.id}">
+                ${isActive ? formatDurationHMS(Date.now() - activeShift.startTime) : formatHoursDecimal(todayMs)}
+              </span>
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // =========================================================================
+    // RENDERIZADO: VISTA OPERADOR (TURNO ACTIVO + KPIs + HISTORIAL)
+    // =========================================================================
+
+    function renderWorkerDashboard() {
+      const user = appState.users.find(u => u.id === activeUserId);
+      if (!user) {
+        switchToSelector();
+        return;
+      }
+
+      // Header perfil
+      const avatar = document.getElementById('workerAvatar');
+      avatar.textContent = getInitials(user.name);
+      avatar.style.backgroundColor = user.color || '#00E5FF';
+      document.getElementById('workerName').textContent = user.name;
+      document.getElementById('workerRoleBadge').textContent = user.role;
+      document.getElementById('workerHourlyRate').textContent = `${formatMoney(user.hourlyRate)} / h`;
+
+      // Estado del turno activo
+      const activeShift = appState.activeShifts[user.id];
+      const timerCard = document.getElementById('timerCard');
+      const pulseIndicator = document.getElementById('timerPulseIndicator');
+      const timerBadgeLabel = document.getElementById('timerBadgeLabel');
+      const timerStartTimeLabel = document.getElementById('timerStartTimeLabel');
+      const workerStatusText = document.getElementById('workerStatusText');
+      const btnToggle = document.getElementById('btnToggleShift');
+      const btnToggleText = document.getElementById('btnToggleText');
+      const noteInput = document.getElementById('activeShiftNote');
+
+      if (activeShift) {
+        timerCard.classList.add('border-emerald-500/60', 'glow-emerald');
+        pulseIndicator.className = 'relative w-3 h-3 rounded-full bg-emerald-400 pulse-dot';
+        timerBadgeLabel.textContent = 'TURNO EN CURSO • REGISTRANDO TIEMPO';
+        timerBadgeLabel.className = 'text-xs font-bold uppercase tracking-wider text-emerald-400';
+        timerStartTimeLabel.textContent = `Inicio: ${formatTimeOnly(activeShift.startTime)}`;
+        workerStatusText.textContent = 'Trabajando ahora';
+        workerStatusText.className = 'font-semibold text-emerald-400';
+
+        btnToggle.className = 'w-full py-4 sm:py-5 rounded-2xl font-extrabold text-base sm:text-lg tracking-wide uppercase transition-all transform active:scale-[0.99] flex items-center justify-center gap-3 shadow-xl bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white';
+        btnToggleText.textContent = 'FINALIZAR TURNO';
+        if (document.activeElement !== noteInput) {
+          noteInput.value = activeShift.note || '';
+        }
+      } else {
+        timerCard.classList.remove('border-emerald-500/60', 'glow-emerald');
+        pulseIndicator.className = 'relative w-3 h-3 rounded-full bg-slate-500';
+        timerBadgeLabel.textContent = 'LISTO PARA INICIAR TURNO';
+        timerBadgeLabel.className = 'text-xs font-bold uppercase tracking-wider text-slate-400';
+        timerStartTimeLabel.textContent = 'Inicio: --:--';
+        workerStatusText.textContent = 'Fuera de turno';
+        workerStatusText.className = 'font-semibold text-slate-300';
+
+        btnToggle.className = 'w-full py-4 sm:py-5 rounded-2xl font-extrabold text-base sm:text-lg tracking-wide uppercase transition-all transform active:scale-[0.99] flex items-center justify-center gap-3 shadow-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950';
+        btnToggleText.textContent = 'INICIAR TURNO';
+        document.getElementById('liveTimerDisplay').textContent = '00:00:00';
+        document.getElementById('liveEarningsDisplay').textContent = formatMoney(0);
+        if (document.activeElement !== noteInput) {
+          noteInput.value = '';
+        }
+      }
+
+      // Actualizar números en vivo si está activo
+      updateLiveClockTick();
+
+      // KPIs del usuario
+      const userShifts = appState.shifts.filter(s => s.userId === user.id);
+      const todayShifts = filterShiftsByPeriod(userShifts, 'today');
+      const weekShifts = filterShiftsByPeriod(userShifts, 'week');
+      const monthShifts = filterShiftsByPeriod(userShifts, 'month');
+
+      updateKpiBlock('kpiToday', todayShifts);
+      updateKpiBlock('kpiWeek', weekShifts);
+      updateKpiBlock('kpiMonth', monthShifts);
+
+      // Historial filtrado
+      const period = document.getElementById('workerPeriodFilter').value;
+      const filteredShifts = filterShiftsByPeriod(userShifts, period)
+        .sort((a, b) => b.startTime - a.startTime);
+
+      renderShiftsList('workerShiftsContainer', filteredShifts, false);
+    }
+
+    function updateKpiBlock(prefix, shiftsList) {
+      const totalMs = shiftsList.reduce((sum, s) => sum + getShiftNetDurationMs(s), 0);
+      const totalMoney = shiftsList.reduce((sum, s) => sum + getShiftEarnings(s), 0);
+      document.getElementById(`${prefix}Count`).textContent = `${shiftsList.length} ${shiftsList.length === 1 ? 'turno' : 'turnos'}`;
+      document.getElementById(`${prefix}Money`).textContent = formatMoney(totalMoney);
+      document.getElementById(`${prefix}Hours`).textContent = formatHoursDecimal(totalMs);
+    }
+
+    // =========================================================================
+    // CONTROL DE TURNO ACTIVO (INICIAR / FINALIZAR / CRONÓMETRO EN VIVO)
+    // =========================================================================
+
+    function toggleActiveShift() {
+      if (!activeUserId) return;
+      const user = appState.users.find(u => u.id === activeUserId);
+      if (!user) return;
+
+      const existing = appState.activeShifts[user.id];
+      if (!existing) {
+        // Iniciar turno
+        const note = document.getElementById('activeShiftNote').value.trim();
+        appState.activeShifts[user.id] = {
+          startTime: Date.now(),
+          note: note
+        };
+        saveState();
+        renderWorkerDashboard();
+        showToast(`Turno iniciado para ${user.name}`, 'success');
+      } else {
+        // Finalizar turno
+        const endTime = Date.now();
+        const durationMs = endTime - existing.startTime;
+        if (durationMs < 3000) {
+          showToast('El turno debe durar al menos unos segundos para registrarse.', 'error');
+          return;
+        }
+        const note = document.getElementById('activeShiftNote').value.trim() || existing.note || 'Turno registrado en vivo';
+        const newShift = {
+          id: 'sh_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          userId: user.id,
+          startTime: existing.startTime,
+          endTime: endTime,
+          breakMinutes: 0,
+          hourlyRateSnapshot: Number(user.hourlyRate) || 0,
+          note: note,
+          manual: false
+        };
+
+        appState.shifts.push(newShift);
+        delete appState.activeShifts[user.id];
+        document.getElementById('activeShiftNote').value = '';
+        saveState();
+        renderWorkerDashboard();
+        showToast(`Turno finalizado • Total: ${formatMoney(getShiftEarnings(newShift))}`, 'success');
+      }
+    }
+
+    function updateActiveShiftNote(val) {
+      if (!activeUserId || !appState.activeShifts[activeUserId]) return;
+      appState.activeShifts[activeUserId].note = val;
+      saveState();
+    }
+
+    function updateLiveClockTick() {
+      // Reloj del sistema en header
+      const sysClock = document.getElementById('liveSystemClock');
+      if (sysClock) {
+        sysClock.textContent = new Date().toLocaleTimeString('es-AR');
+      }
+
+      // Si estamos en vista operador con turno activo
+      if (currentView === 'worker' && activeUserId && appState.activeShifts[activeUserId]) {
+        const user = appState.users.find(u => u.id === activeUserId);
+        const activeShift = appState.activeShifts[activeUserId];
+        if (user && activeShift) {
+          const elapsedMs = Date.now() - activeShift.startTime;
+          const earned = (elapsedMs / (1000 * 3600)) * (Number(user.hourlyRate) || 0);
+          document.getElementById('liveTimerDisplay').textContent = formatDurationHMS(elapsedMs);
+          document.getElementById('liveEarningsDisplay').textContent = formatMoney(earned);
+        }
+      }
+
+      // Si estamos en vista selector, actualizar contadores de tarjetas activas
+      if (currentView === 'selector') {
+        document.querySelectorAll('.selector-live-timer').forEach(el => {
+          const uid = el.getAttribute('data-user-id');
+          const sh = appState.activeShifts[uid];
+          if (sh) {
+            el.textContent = formatDurationHMS(Date.now() - sh.startTime);
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // RENDERIZADO: PANEL DE ADMINISTRACIÓN
+    // =========================================================================
+
+    function renderAdminDashboard() {
+      // KPIs globales
+      const activeCount = Object.keys(appState.activeShifts).length;
+      document.getElementById('adminActiveNow').textContent = activeCount;
+
+      const todayShifts = filterShiftsByPeriod(appState.shifts, 'today');
+      const weekShifts = filterShiftsByPeriod(appState.shifts, 'week');
+      const monthShifts = filterShiftsByPeriod(appState.shifts, 'month');
+
+      document.getElementById('adminTodayMoney').textContent = formatMoney(todayShifts.reduce((a, s) => a + getShiftEarnings(s), 0));
+      document.getElementById('adminTodayHours').textContent = formatHoursDecimal(todayShifts.reduce((a, s) => a + getShiftNetDurationMs(s), 0));
+
+      document.getElementById('adminWeekMoney').textContent = formatMoney(weekShifts.reduce((a, s) => a + getShiftEarnings(s), 0));
+      document.getElementById('adminWeekHours').textContent = formatHoursDecimal(weekShifts.reduce((a, s) => a + getShiftNetDurationMs(s), 0));
+
+      document.getElementById('adminMonthMoney').textContent = formatMoney(monthShifts.reduce((a, s) => a + getShiftEarnings(s), 0));
+      document.getElementById('adminMonthHours').textContent = formatHoursDecimal(monthShifts.reduce((a, s) => a + getShiftNetDurationMs(s), 0));
+
+      // Grid de usuarios en Admin
+      document.getElementById('adminUsersCount').textContent = `${appState.users.length} usuarios`;
+      const usersGrid = document.getElementById('adminUsersGrid');
+      usersGrid.innerHTML = '';
+
+      appState.users.forEach(user => {
+        const isWorking = Boolean(appState.activeShifts[user.id]);
+        const userMonthShifts = filterShiftsByPeriod(appState.shifts.filter(s => s.userId === user.id), 'month');
+        const monthHours = userMonthShifts.reduce((a, s) => a + getShiftNetDurationMs(s), 0);
+        const monthMoney = userMonthShifts.reduce((a, s) => a + getShiftEarnings(s), 0);
+
+        const card = document.createElement('div');
+        card.className = 'p-4 rounded-xl bg-slate-900/90 border border-jarvis-border flex flex-col justify-between gap-3';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-slate-950 text-sm shrink-0" style="background-color: ${user.color || '#00E5FF'}">
+                ${getInitials(user.name)}
+              </div>
+              <div>
+                <h4 class="font-bold text-white text-sm flex items-center gap-1.5">
+                  ${escapeHtml(user.name)}
+                  ${user.pin ? '<span class="text-[11px] text-amber-400">🔒</span>' : ''}
+                </h4>
+                <p class="text-xs text-slate-400">${escapeHtml(user.role)}</p>
+              </div>
+            </div>
+            ${isWorking ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">EN TURNO</span>' : ''}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-jarvis-panel text-xs">
+            <div>
+              <span class="text-slate-500 block text-[11px]">Tarifa/Hora</span>
+              <span class="font-mono font-bold text-emerald-400">${formatMoney(user.hourlyRate)}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-slate-500 block text-[11px]">Este Mes</span>
+              <span class="font-mono font-semibold text-cyan-300">${formatHoursDecimal(monthHours)} (${formatMoney(monthMoney)})</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 pt-1">
+            <button onclick="enterWorkerView('${user.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-xs font-semibold transition">
+              Abrir Panel
+            </button>
+            <button onclick="openUserFormModal('${user.id}')" class="py-1.5 px-2.5 rounded-lg bg-jarvis-card hover:bg-slate-800 text-slate-200 text-xs font-semibold transition">
+              Editar
+            </button>
+            <button onclick="deleteUserConfirm('${user.id}')" class="py-1.5 px-2.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold transition">
+              Eliminar
+            </button>
+          </div>
+        `;
+        usersGrid.appendChild(card);
+      });
+
+      // Actualizar filtro de usuarios en auditoría
+      const userFilterSelect = document.getElementById('adminUserFilter');
+      const prevUserFilter = userFilterSelect.value;
+      userFilterSelect.innerHTML = '<option value="all">Todos los usuarios</option>';
+      appState.users.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = u.name;
+        userFilterSelect.appendChild(opt);
+      });
+      if ([...userFilterSelect.options].some(o => o.value === prevUserFilter)) {
+        userFilterSelect.value = prevUserFilter;
+      }
+
+      // Filtrar turnos para tabla de auditoría
+      const selectedUser = userFilterSelect.value;
+      const selectedPeriod = document.getElementById('adminPeriodFilter').value;
+
+      let shifts = [...appState.shifts];
+      if (selectedUser !== 'all') {
+        shifts = shifts.filter(s => s.userId === selectedUser);
+      }
+      shifts = filterShiftsByPeriod(shifts, selectedPeriod).sort((a, b) => b.startTime - a.startTime);
+
+      const totalFilteredMs = shifts.reduce((acc, s) => acc + getShiftNetDurationMs(s), 0);
+      const totalFilteredMoney = shifts.reduce((acc, s) => acc + getShiftEarnings(s), 0);
+
+      document.getElementById('filteredCount').textContent = shifts.length;
+      document.getElementById('filteredHours').textContent = formatHoursDecimal(totalFilteredMs);
+      document.getElementById('filteredMoney').textContent = formatMoney(totalFilteredMoney);
+
+      renderShiftsList('adminShiftsContainer', shifts, true);
+    }
+
+    // =========================================================================
+    // LISTA DE TURNOS REUTILIZABLE (OPERADOR Y ADMIN)
+    // =========================================================================
+
+    function renderShiftsList(containerId, shifts, showUserBadge) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+
+      if (shifts.length === 0) {
+        container.innerHTML = `
+          <div class="p-8 rounded-xl bg-slate-900/60 border border-dashed border-jarvis-border text-center text-xs sm:text-sm text-slate-400">
+            No se encontraron turnos registrados para el filtro seleccionado.
+          </div>
+        `;
+        return;
+      }
+
+      shifts.forEach(shift => {
+        const user = appState.users.find(u => u.id === shift.userId) || {
+          name: 'Usuario Eliminado',
+          color: '#64748B',
+          role: '-'
+        };
+        const netMs = getShiftNetDurationMs(shift);
+        const earnings = getShiftEarnings(shift);
+
+        const item = document.createElement('div');
+        item.className = 'p-4 rounded-xl bg-slate-900/90 border border-jarvis-border hover:border-slate-700 transition flex flex-col md:flex-row md:items-center justify-between gap-3';
+
+        item.innerHTML = `
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              ${showUserBadge ? `
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold text-slate-950" style="background-color: ${user.color}">
+                  ${escapeHtml(user.name)}
+                </span>
+              ` : ''}
+              <span class="font-mono text-xs sm:text-sm font-semibold text-white">
+                ${formatDateTimeShort(shift.startTime)} → ${formatTimeOnly(shift.endTime)}
+              </span>
+              ${shift.manual
+                ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">Manual</span>'
+                : '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Cronómetro</span>'
+              }
+              ${shift.breakMinutes > 0 ? `<span class="text-[11px] text-amber-300">-${shift.breakMinutes}m descanso</span>` : ''}
+            </div>
+            <p class="text-xs text-slate-400">
+              ${shift.note ? escapeHtml(shift.note) : '<span class="italic text-slate-500">Sin observaciones</span>'}
+            </p>
+          </div>
+
+          <div class="flex items-center justify-between md:justify-end gap-4 pt-2 md:pt-0 border-t md:border-t-0 border-jarvis-border">
+            <div class="text-left md:text-right font-mono">
+              <div class="text-sm sm:text-base font-extrabold text-emerald-400">${formatMoney(earnings)}</div>
+              <div class="text-xs text-cyan-300">${formatHoursDecimal(netMs)} <span class="text-slate-500">(${formatMoney(shift.hourlyRateSnapshot)}/h)</span></div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="openEditShiftModal('${shift.id}')" title="Editar turno" class="p-2 rounded-lg bg-jarvis-card hover:bg-slate-800 text-cyan-300 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                </svg>
+              </button>
+              <button onclick="deleteShiftConfirm('${shift.id}')" title="Eliminar turno" class="p-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+        container.appendChild(item);
+      });
+    }
+
+    // =========================================================================
+    // GESTIÓN DE USUARIOS (CREAR, EDITAR, ELIMINAR)
+    // =========================================================================
+
+    function openUserFormModal(userId = null) {
+      const title = document.getElementById('modalUserTitle');
+      const editIdInput = document.getElementById('editUserId');
+      const nameInput = document.getElementById('userNameInput');
+      const roleInput = document.getElementById('userRoleInput');
+      const rateInput = document.getElementById('userRateInput');
+      const pinInput = document.getElementById('userPinInput');
+      const colorInput = document.getElementById('userColorInput');
+      document.getElementById('formCurrencyLabel').textContent = appState.settings.currency;
+
+      if (userId) {
+        const user = appState.users.find(u => u.id === userId);
+        if (!user) return;
+        title.textContent = 'Editar Usuario';
+        editIdInput.value = user.id;
+        nameInput.value = user.name;
+        roleInput.value = user.role;
+        rateInput.value = user.hourlyRate;
+        pinInput.value = user.pin || '';
+        colorInput.value = user.color || AVATAR_COLORS[0];
+      } else {
+        title.textContent = 'Crear Nuevo Usuario';
+        editIdInput.value = '';
+        nameInput.value = '';
+        roleInput.value = '';
+        rateInput.value = '';
+        pinInput.value = '';
+        colorInput.value = AVATAR_COLORS[appState.users.length % AVATAR_COLORS.length];
+      }
+
+      renderColorPicker(colorInput.value);
+      openModal('modalUser');
+    }
+
+    function renderColorPicker(selectedColor) {
+      const group = document.getElementById('colorPickerGroup');
+      group.innerHTML = '';
+      AVATAR_COLORS.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `w-8 h-8 rounded-xl transition transform hover:scale-110 ${hex === selectedColor ? 'ring-2 ring-white scale-110' : 'opacity-75'}`;
+        btn.style.backgroundColor = hex;
+        btn.onclick = () => {
+          document.getElementById('userColorInput').value = hex;
+          renderColorPicker(hex);
+        };
+        group.appendChild(btn);
+      });
+    }
+
+    function saveUserForm(event) {
+      event.preventDefault();
+      const editId = document.getElementById('editUserId').value;
+      const name = document.getElementById('userNameInput').value.trim();
+      const role = document.getElementById('userRoleInput').value.trim();
+      const hourlyRate = parseFloat(document.getElementById('userRateInput').value) || 0;
+      const pin = document.getElementById('userPinInput').value.trim();
+      const color = document.getElementById('userColorInput').value;
+
+      if (!name || !role) return;
+
+      if (editId) {
+        const idx = appState.users.findIndex(u => u.id === editId);
+        if (idx !== -1) {
+          appState.users[idx] = { ...appState.users[idx], name, role, hourlyRate, pin, color };
+          showToast(`Usuario ${name} actualizado`, 'success');
+        }
+      } else {
+        const newUser = {
+          id: 'usr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+          name,
+          role,
+          hourlyRate,
+          pin,
+          color
+        };
+        appState.users.push(newUser);
+        showToast(`Usuario ${name} creado correctamente`, 'success');
+      }
+
+      saveState();
+      closeModal('modalUser');
+      if (currentView === 'admin') renderAdminDashboard();
+      if (currentView === 'selector') renderSelectorView();
+    }
+
+    function deleteUserConfirm(userId) {
+      const user = appState.users.find(u => u.id === userId);
+      if (!user) return;
+      openConfirmModal(
+        'Eliminar Usuario',
+        `¿Seguro que deseas eliminar a "${user.name}"? Su historial pasado se mantendrá en auditoría pero no podrá iniciar nuevos turnos.`,
+        () => {
+          appState.users = appState.users.filter(u => u.id !== userId);
+          delete appState.activeShifts[userId];
+          saveState();
+          renderAdminDashboard();
+          showToast('Usuario eliminado', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // CARGA MANUAL Y EDICIÓN DE TURNOS
+    // =========================================================================
+
+    function openManualShiftModal(isAdminContext = false) {
+      document.getElementById('modalShiftTitle').textContent = 'Carga Manual de Turno';
+      document.getElementById('editShiftId').value = '';
+
+      const userSelectWrapper = document.getElementById('shiftUserSelectWrapper');
+      const userSelect = document.getElementById('shiftUserSelect');
+      userSelect.innerHTML = '';
+
+      appState.users.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = `${u.name} (${formatMoney(u.hourlyRate)}/h)`;
+        userSelect.appendChild(opt);
+      });
+
+      if (isAdminContext) {
+        userSelectWrapper.classList.remove('hidden');
+      } else if (activeUserId) {
+        userSelect.value = activeUserId;
+        userSelectWrapper.classList.add('hidden');
+      }
+
+      const todayStr = new Date().toISOString().split('T')[0];
+      document.getElementById('shiftDateInput').value = todayStr;
+      document.getElementById('shiftStartInput').value = '09:00';
+      document.getElementById('shiftEndInput').value = '17:00';
+      document.getElementById('shiftBreakInput').value = '0';
+      document.getElementById('shiftNoteInput').value = '';
+
+      openModal('modalShift');
+    }
+
+    function openEditShiftModal(shiftId) {
+      const shift = appState.shifts.find(s => s.id === shiftId);
+      if (!shift) return;
+
+      document.getElementById('modalShiftTitle').textContent = 'Editar Registro de Turno';
+      document.getElementById('editShiftId').value = shift.id;
+
+      const userSelectWrapper = document.getElementById('shiftUserSelectWrapper');
+      const userSelect = document.getElementById('shiftUserSelect');
+      userSelect.innerHTML = '';
+      appState.users.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = `${u.name} (${formatMoney(u.hourlyRate)}/h)`;
+        userSelect.appendChild(opt);
+      });
+      userSelect.value = shift.userId;
+
+      if (currentView === 'admin') {
+        userSelectWrapper.classList.remove('hidden');
+      } else {
+        userSelectWrapper.classList.add('hidden');
+      }
+
+      const startD = new Date(shift.startTime);
+      const endD = new Date(shift.endTime);
+
+      const yyyy = startD.getFullYear();
+      const mm = String(startD.getMonth() + 1).padStart(2, '0');
+      const dd = String(startD.getDate()).padStart(2, '0');
+
+      const startHH = String(startD.getHours()).padStart(2, '0');
+      const startMin = String(startD.getMinutes()).padStart(2, '0');
+      const endHH = String(endD.getHours()).padStart(2, '0');
+      const endMin = String(endD.getMinutes()).padStart(2, '0');
+
+      document.getElementById('shiftDateInput').value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById('shiftStartInput').value = `${startHH}:${startMin}`;
+      document.getElementById('shiftEndInput').value = `${endHH}:${endMin}`;
+      document.getElementById('shiftBreakInput').value = shift.breakMinutes || 0;
+      document.getElementById('shiftNoteInput').value = shift.note || '';
+
+      openModal('modalShift');
+    }
+
+    function saveManualShift(event) {
+      event.preventDefault();
+      const editId = document.getElementById('editShiftId').value;
+      const userId = document.getElementById('shiftUserSelect').value || activeUserId;
+      const dateStr = document.getElementById('shiftDateInput').value;
+      const startStr = document.getElementById('shiftStartInput').value;
+      const endStr = document.getElementById('shiftEndInput').value;
+      const breakMinutes = parseInt(document.getElementById('shiftBreakInput').value, 10) || 0;
+      const note = document.getElementById('shiftNoteInput').value.trim();
+
+      const user = appState.users.find(u => u.id === userId);
+      if (!user || !dateStr || !startStr || !endStr) return;
+
+      const [year, month, day] = dateStr.split('-').map(Number);
+      const [sh, sm] = startStr.split(':').map(Number);
+      const [eh, em] = endStr.split(':').map(Number);
+
+      const startDate = new Date(year, month - 1, day, sh, sm, 0, 0);
+      let endDate = new Date(year, month - 1, day, eh, em, 0, 0);
+
+      // Soporte para turnos nocturnos que cruzan la medianoche
+      if (endDate.getTime() <= startDate.getTime()) {
+        endDate = new Date(endDate.getTime() + 24 * 3600 * 1000);
+      }
+
+      if (editId) {
+        const idx = appState.shifts.findIndex(s => s.id === editId);
+        if (idx !== -1) {
+          appState.shifts[idx] = {
+            ...appState.shifts[idx],
+            userId,
+            startTime: startDate.getTime(),
+            endTime: endDate.getTime(),
+            breakMinutes,
+            note
+          };
+          showToast('Turno actualizado correctamente', 'success');
+        }
+      } else {
+        appState.shifts.push({
+          id: 'sh_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          userId,
+          startTime: startDate.getTime(),
+          endTime: endDate.getTime(),
+          breakMinutes,
+          hourlyRateSnapshot: Number(user.hourlyRate) || 0,
+          note: note || 'Carga manual de turno',
+          manual: true
+        });
+        showToast('Turno manual registrado', 'success');
+      }
+
+      saveState();
+      closeModal('modalShift');
+      if (currentView === 'worker') renderWorkerDashboard();
+      if (currentView === 'admin') renderAdminDashboard();
+    }
+
+    function deleteShiftConfirm(shiftId) {
+      openConfirmModal(
+        'Eliminar Turno',
+        '¿Estás seguro de eliminar este registro de turno? Esta acción no se puede deshacer.',
+        () => {
+          appState.shifts = appState.shifts.filter(s => s.id !== shiftId);
+          saveState();
+          if (currentView === 'worker') renderWorkerDashboard();
+          if (currentView === 'admin') renderAdminDashboard();
+          showToast('Turno eliminado', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // EXPORTACIÓN CSV Y RESPALDO / RESTAURACIÓN JSON
+    // =========================================================================
+
+    function exportCSV(scope) {
+      let shiftsToExport = [...appState.shifts];
+      let filename = 'HitGo_JARVIS_Turnos_Equipo.csv';
+
+      if (scope === 'current' && activeUserId) {
+        const user = appState.users.find(u => u.id === activeUserId);
+        const period = document.getElementById('workerPeriodFilter').value;
+        shiftsToExport = filterShiftsByPeriod(shiftsToExport.filter(s => s.userId === activeUserId), period);
+        filename = `HitGo_Turnos_${(user?.name || 'Usuario').replace(/\s+/g, '_')}.csv`;
+      } else if (scope === 'all') {
+        const selectedUser = document.getElementById('adminUserFilter').value;
+        const selectedPeriod = document.getElementById('adminPeriodFilter').value;
+        if (selectedUser !== 'all') {
+          shiftsToExport = shiftsToExport.filter(s => s.userId === selectedUser);
+        }
+        shiftsToExport = filterShiftsByPeriod(shiftsToExport, selectedPeriod);
+      }
+
+      if (shiftsToExport.length === 0) {
+        showToast('No hay turnos para exportar en el filtro actual.', 'error');
+        return;
+      }
+
+      shiftsToExport.sort((a, b) => b.startTime - a.startTime);
+
+      const headers = ['Usuario', 'Rol', 'Fecha Inicio', 'Hora Inicio', 'Hora Fin', 'Descanso (min)', 'Horas Netas', 'Tarifa/Hora', 'Total Liquidado', 'Tipo', 'Nota'];
+      const rows = shiftsToExport.map(s => {
+        const u = appState.users.find(usr => usr.id === s.userId) || { name: 'Eliminado', role: '-' };
+        const netHours = (getShiftNetDurationMs(s) / (1000 * 3600)).toFixed(2);
+        const total = getShiftEarnings(s).toFixed(2);
+        const startD = new Date(s.startTime);
+        return [
+          `"${u.name.replace(/"/g, '""')}"`,
+          `"${u.role.replace(/"/g, '""')}"`,
+          startD.toLocaleDateString('es-AR'),
+          formatTimeOnly(s.startTime),
+          formatTimeOnly(s.endTime),
+          s.breakMinutes || 0,
+          netHours,
+          s.hourlyRateSnapshot,
+          total,
+          s.manual ? 'Manual' : 'Cronometro',
+          `"${(s.note || '').replace(/"/g, '""')}"`
+        ].join(',');
+      });
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV descargado correctamente', 'success');
+    }
+
+    function openSettingsBackupModal() {
+      document.getElementById('settingCurrency').value = appState.settings.currency;
+      document.getElementById('settingAdminPin').value = appState.settings.adminPin;
+      openModal('modalSettings');
+    }
+
+    function saveSystemSettings() {
+      const currency = document.getElementById('settingCurrency').value;
+      const adminPin = document.getElementById('settingAdminPin').value.trim();
+      if (!adminPin || adminPin.length < 4) {
+        showToast('El PIN de administrador debe tener al menos 4 dígitos.', 'error');
+        return;
+      }
+      appState.settings.currency = currency;
+      appState.settings.adminPin = adminPin;
+      saveState();
+      closeModal('modalSettings');
+      renderAdminDashboard();
+      showToast('Configuración global guardada', 'success');
+    }
+
+    function downloadBackupJSON() {
+      const dataStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `HitGo_JARVIS_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Respaldo JSON generado con éxito', 'success');
+    }
+
+    function restoreBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported.users || !Array.isArray(imported.shifts)) {
+            throw new Error('Formato de archivo inválido');
+          }
+          appState = {
+            settings: imported.settings || { currency: 'ARS $', adminPin: '1234' },
+            users: imported.users,
+            activeShifts: imported.activeShifts || {},
+            shifts: imported.shifts
+          };
+          saveState();
+          closeModal('modalSettings');
+          renderAdminDashboard();
+          showToast('Datos restaurados desde el respaldo JSON', 'success');
+        } catch (err) {
+          showToast('Error: El archivo JSON no es válido.', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmResetDemoData() {
+      closeModal('modalSettings');
+      openConfirmModal(
+        'Restablecer Datos de Fábrica',
+        'Se borrarán todos los turnos y usuarios actuales y se cargarán los 3 usuarios de ejemplo iniciales. ¿Continuar?',
+        () => {
+          appState = getDefaultState();
+          saveState();
+          renderAdminDashboard();
+          showToast('Sistema restablecido a valores iniciales', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // UTILIDADES DE MODALES, TOASTS Y SEGURIDAD HTML
+    // =========================================================================
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function openPinModal(title, desc, callback) {
+      document.getElementById('modalPinTitle').textContent = title;
+      document.getElementById('modalPinDesc').textContent = desc;
+      const input = document.getElementById('pinInput');
+      input.value = '';
+      document.getElementById('pinErrorMsg').classList.add('hidden');
+      pendingPinAction = callback;
+      openModal('modalPin');
+      setTimeout(() => input.focus(), 100);
+    }
+
+    function submitPinModal() {
+      const val = document.getElementById('pinInput').value.trim();
+      if (pendingPinAction && pendingPinAction(val)) {
+        closeModal('modalPin');
+        pendingPinAction = null;
+      } else {
+        document.getElementById('pinErrorMsg').classList.remove('hidden');
+        document.getElementById('pinInput').value = '';
+        document.getElementById('pinInput').focus();
+      }
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      const btn = document.getElementById('confirmOkBtn');
+      btn.onclick = () => {
+        closeModal('modalConfirm');
+        onConfirm();
+      };
+      openModal('modalConfirm');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'border-emerald-500/50 bg-slate-900 text-emerald-300',
+        error: 'border-rose-500/50 bg-slate-900 text-rose-300',
+        info: 'border-cyan-500/50 bg-slate-900 text-cyan-300'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN DE LA APLICACIÓN
+    // =========================================================================
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderSelectorView();
+      updateLiveClockTick();
+      liveTickInterval = setInterval(updateLiveClockTick, 1000);
+    });
+  </script>
+</body>
+</html>
